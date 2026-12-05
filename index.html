@@ -91,6 +91,22 @@
 
     .brand-group {
       display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .brand-copy {
+      display: flex;
       flex-direction: column;
       gap: 3px;
       min-width: 0;
@@ -130,6 +146,43 @@
 
     .theme-btn:hover {
       background-color: var(--surface-alt);
+    }
+
+    @media (max-width: 520px) {
+      .app-header {
+        gap: 10px;
+      }
+
+      .brand-group {
+        flex: 1;
+        gap: 8px;
+      }
+
+      .brand-logo {
+        width: 32px;
+        height: 32px;
+      }
+
+      .brand-copy {
+        flex: 1;
+      }
+
+      .app-title {
+        font-size: 1rem;
+      }
+
+      .app-subtitle,
+      .theme-btn #themeLabel {
+        display: none;
+      }
+
+      .theme-btn {
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        justify-content: center;
+        padding: 0;
+      }
     }
 
     /* ==========================================================================
@@ -281,6 +334,25 @@
       color: var(--green);
       font-size: 0.75rem;
       font-weight: 700;
+    }
+
+    .focus-enter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 700;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .focus-enter-btn:hover {
+      border-color: var(--accent);
+      background: var(--surface);
     }
 
     .hidden {
@@ -837,8 +909,11 @@
     <!-- HEADER BAR -->
     <header class="app-header">
       <div class="brand-group">
-        <h1 class="app-title">Lower Back &amp; Climbing Mobility Flow</h1>
-        <p class="app-subtitle">Research-backed spinal decompression, pre-climb joint prep &amp; post-climb recovery</p>
+        <img class="brand-logo" src="images/logo.png" alt="Yoga Climb logo" />
+        <div class="brand-copy">
+          <h1 class="app-title">Lower Back &amp; Climbing Mobility Flow</h1>
+          <p class="app-subtitle">Research-backed spinal decompression, pre-climb joint prep &amp; post-climb recovery</p>
+        </div>
       </div>
 
       <button id="themeToggleBtn" class="theme-btn" type="button" aria-label="Toggle color theme">
@@ -890,7 +965,15 @@
             </svg>
             <span id="protocolBadgeText">Clinical Lumbar Protocol &middot; 17m 00s</span>
           </span>
-
+          <button id="focusEnterBtn" class="focus-enter-btn" type="button" title="Return to focus view">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span>Focus View</span>
+          </button>
         </div>
 
         <!-- Step Badge, Title & Cadence -->
@@ -1581,6 +1664,7 @@
        ========================================================================== */
     const THEME_STORAGE_KEY = "lb_climb_theme_v2";
     const RING_CIRCUMFERENCE = 2 * Math.PI * 40; // 251.3274
+    const TRANSITION_SECONDS = 4;
 
     let activeRoutineKey = "lowerBack";
     let activePoseIdx = 0;
@@ -1588,6 +1672,7 @@
     let isRunning = false;
     let timerInterval = null;
     let completionTimeout = null;
+    let transitionInterval = null;
     let soundEnabled = true;
     let halfwayChimed = false;
     let audioCtx = null;
@@ -1605,6 +1690,7 @@
 
     const routineTabBtns = document.querySelectorAll(".routine-tab");
     const appContainer = document.querySelector(".app-container");
+    const focusEnterBtn = document.getElementById("focusEnterBtn");
     const focusExitBtn = document.getElementById("focusExitBtn");
     const stageMediaFrame = document.getElementById("stageMediaFrame");
     const protocolBadgeText = document.getElementById("protocolBadgeText");
@@ -1901,6 +1987,10 @@
         clearTimeout(completionTimeout);
         completionTimeout = null;
       }
+      if (transitionInterval !== null) {
+        clearInterval(transitionInterval);
+        transitionInterval = null;
+      }
     }
 
     function startTimer() {
@@ -1934,17 +2024,26 @@
           pauseIcon.classList.add("hidden");
           startPauseText.textContent = "Start";
 
-          // Auto-advance to next pose after short pause
-          completionTimeout = setTimeout(() => {
-            completionTimeout = null;
-            const currentRoutine = ROUTINES[activeRoutineKey];
-            if (activePoseIdx < currentRoutine.poses.length - 1) {
+          const currentRoutine = ROUTINES[activeRoutineKey];
+          if (activePoseIdx < currentRoutine.poses.length - 1) {
+            let transitionRemainingSec = TRANSITION_SECONDS;
+            timerStatusLabel.textContent = "NEXT POSE";
+            timerSubhint.textContent = `Changing pose in ${transitionRemainingSec} seconds`;
+            transitionInterval = setInterval(() => {
+              transitionRemainingSec -= 1;
+              if (transitionRemainingSec > 0) {
+                timerSubhint.textContent = `Changing pose in ${transitionRemainingSec} seconds`;
+              }
+            }, 1000);
+            completionTimeout = setTimeout(() => {
+              completionTimeout = null;
+              cancelCompletionTimeout();
               selectPose(activePoseIdx + 1, true);
-            } else {
-              timerStatusLabel.textContent = "DONE";
-              timerSubhint.textContent = "Routine complete!";
-            }
-          }, 900);
+            }, TRANSITION_SECONDS * 1000);
+          } else {
+            timerStatusLabel.textContent = "DONE";
+            timerSubhint.textContent = "Routine complete!";
+          }
         }
       }, 1000);
     }
@@ -2096,6 +2195,10 @@
         setFocusMode(true);
         startTimer();
       }
+    });
+
+    focusEnterBtn.addEventListener("click", () => {
+      setFocusMode(true);
     });
 
     focusExitBtn.addEventListener("click", () => {
