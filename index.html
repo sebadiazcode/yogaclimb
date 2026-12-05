@@ -1826,6 +1826,23 @@
       img.referrerPolicy = "no-referrer";
       img.src = url;
       img.alt = pose.name;
+      img.onload = function () {
+        if (img.naturalWidth >= 120 && img.naturalHeight >= 100) {
+          resolvedPhotoCache[pose.id] = url;
+          return;
+        }
+        showDiagramFallback();
+      };
+      img.onerror = showDiagramFallback;
+
+      function showDiagramFallback() {
+        resolvedPhotoCache[pose.id] = "DIAGRAM";
+        const currentPose = ROUTINES[activeRoutineKey].poses[activePoseIdx];
+        if (currentPose && currentPose.id === pose.id) {
+          renderStageDiagram(pose);
+        }
+      }
+
       stageMediaFrame.appendChild(img);
     }
 
@@ -1854,49 +1871,14 @@
         return;
       }
 
-      // Show tailored diagram immediately while testing exact candidate URLs
-      renderStageDiagram(pose);
-
-      const candidates = pose.candidates || [];
-      let candidateIdx = 0;
-
-      function tryNextCandidate() {
-        if (candidateIdx >= candidates.length) {
-          resolvedPhotoCache[pose.id] = "DIAGRAM";
-          return;
-        }
-        const url = candidates[candidateIdx++];
-        const probe = new Image();
-        probe.referrerPolicy = "no-referrer";
-        probe.onload = function () {
-          if (probe.naturalWidth >= 120 && probe.naturalHeight >= 100) {
-            resolvedPhotoCache[pose.id] = url;
-            // Only replace stage if this pose is still active and has no custom photo
-            const currentPose = ROUTINES[activeRoutineKey].poses[activePoseIdx];
-            if (currentPose && currentPose.id === pose.id) {
-              renderStagePhoto(pose, url);
-            }
-            // Refresh thumbnail in queue
-            const thumbEl = document.querySelector(`[data-thumb-id="${pose.id}"]`);
-            if (thumbEl) {
-              thumbEl.innerHTML = "";
-              const tImg = document.createElement("img");
-              tImg.referrerPolicy = "no-referrer";
-              tImg.src = url;
-              tImg.alt = pose.name;
-              thumbEl.appendChild(tImg);
-            }
-          } else {
-            tryNextCandidate();
-          }
-        };
-        probe.onerror = function () {
-          tryNextCandidate();
-        };
-        probe.src = url;
+      const imagePath = (pose.candidates || [])[0];
+      if (!imagePath) {
+        resolvedPhotoCache[pose.id] = "DIAGRAM";
+        renderStageDiagram(pose);
+        return;
       }
 
-      tryNextCandidate();
+      renderStagePhoto(pose, imagePath);
     }
 
     function populateThumbMedia(thumbEl, pose) {
